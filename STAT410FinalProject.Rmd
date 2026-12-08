@@ -47,10 +47,33 @@ The data contains 12025 observations and 29 variables. Gender, school type, and 
 ```{r 1.3}
 skim(df)
 ```
-Some variables have missing values. Since the missing rates are low, we will drop the NA's for future analysis.
-```{r drop NAs}
-df <- drop_na(df)
-glimpse(df)
+Some variables have missing values. However, some of these missing values are for variables that we will not using for our analysis. So, we will make a new dataframe with the variables we will be using.
+
+```{r new dataframe}
+df_subset <- df |> select(student_id, school_type, residence_type, annual_family_income_inr, has_internet_access, has_computer_or_laptop, extra_tutoring, final_grade_pct, father_education_level, mother_education_level)
+
+df_subset <- drop_na(df_subset)
+glimpse(df_subset)
 ```
+After cleaning our data, we have 10431 observations and 11 variables. 
+
+```{r mutate data}
+df_subset <- df_subset |> mutate(across(c(school_type, residence_type, has_internet_access, has_computer_or_laptop, extra_tutoring), as.factor), log_income = log(annual_family_income_inr))
+
+glimpse(df_subset)
+
+```
+
 # Visualization: Exploring the Distribution of Student Data
+```{r}
+ggplot(df_subset, aes(final_grade_pct)) + geom_histogram(bins = 30) + labs(title = "Histogram of Final Grade Percentage", x = "Final Grade Percentage", y = "Count")
+
+ggplot(df_subset, aes(annual_family_income_inr)) + geom_histogram(bins = 30) + labs(title = "Histogram of Annual Family Income", x = "Annual Family Income", y = "Count")
+
+ggplot(df_subset, aes(school_type, final_grade_pct)) + geom_boxplot() + labs(title = "Boxplot of School Types", x = "School Type", y = "Final Grade Percentage")
+
+ggplot(df_subset, aes(log_income, final_grade_pct)) + geom_point(alpha = .2) + geom_smooth(method = "lm") + labs(title = "Scatterplot of Annual Income to Final Grade Percentage", y = "Final Grade Percentage", x = "Log Annual Income")
+
+```
+
 
