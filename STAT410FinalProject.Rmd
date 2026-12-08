@@ -1,0 +1,28 @@
+---
+title: "STAT410 Final Project"
+author: "Nate Reyes, KyleConrad Subido, Ivy kaim, Melissa Tan"
+output:
+  html_document: 
+    self_contained: true
+---
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo=TRUE, error = TRUE)
+
+```
+
+```{r library loading}
+library(tidyverse)
+library(ggplot2)
+library(dplyr)
+library(readr)
+library(skimr)
+library(moderndive)
+library(infer)
+library(tidytext)
+```
+```{r kaggle dataset}
+df <- read_csv("student_grade_ses_dataset.csv")
+glimpse(df)
+
+```
+
