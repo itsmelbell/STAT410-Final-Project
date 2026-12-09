@@ -45,24 +45,39 @@ The data contains 12025 observations and 29 variables. Gender, school type, and 
 
 ### 1.3 Check summary statistics and missing values
 ```{r 1.3}
+df |> count(student_id) |> filter(n > 1)
+df <- df |> distinct()
 skim(df)
 ```
 Some variables have missing values. However, some of these missing values are for variables that we will not using for our analysis. So, we will make a new dataframe with the variables we will be using.
 
 ```{r new dataframe}
-df_subset <- df |> select(student_id, school_type, residence_type, annual_family_income_inr, has_internet_access, has_computer_or_laptop, extra_tutoring, final_grade_pct, father_education_level, mother_education_level)
-
-df_subset <- drop_na(df_subset)
-glimpse(df_subset)
+df_subset <- df |> select(school_type, residence_type, annual_family_income_inr, has_internet_access, has_computer_or_laptop, extra_tutoring, final_grade_pct, father_education_level, mother_education_level)
 ```
-After cleaning our data, we have 10431 observations and 11 variables. 
+
+```{r add factor levels}
+df_subset$mother_education_level <- factor(df$mother_education_level)
+df_subset$father_education_level <- factor(df$father_education_level)
+
+lvls <- c("No Formal Education", "Primary", "Secondary", "Higher Secondary", "Bachelor's Degree", "Master's Degree", "Doctorate")
+
+df_subset <- df_subset |> mutate(mother_education_level = ordered(mother_education_level, lvls), father_education_level = ordered(father_education_level, lvls), parent_edu = pmax(mother_education_level, father_education_level, na.rm = TRUE)) |> select(-mother_education_level, -father_education_level)
+
+df_subset <- df_subset |> mutate(parent_edu_num = as.numeric(parent_edu))
+```
+
+```{r drop na}
+df_subset <- drop_na(df_subset)
+```
 
 ```{r mutate data}
-df_subset <- df_subset |> mutate(across(c(school_type, residence_type, has_internet_access, has_computer_or_laptop, extra_tutoring), as.factor), log_income = log(annual_family_income_inr))
+df_subset <- df_subset |> mutate(across(c(school_type, residence_type,), as.factor), log_income = log(annual_family_income_inr))
 
 glimpse(df_subset)
-
+head(df_subset, 10)
 ```
+After cleaning our data, we have 11092 observations and 10 variables. 
+
 
 # Visualization: Exploring the Distribution of Student Data
 ```{r}
@@ -72,8 +87,104 @@ ggplot(df_subset, aes(annual_family_income_inr)) + geom_histogram(bins = 30) + l
 
 ggplot(df_subset, aes(school_type, final_grade_pct)) + geom_boxplot() + labs(title = "Boxplot of School Types", x = "School Type", y = "Final Grade Percentage")
 
-ggplot(df_subset, aes(log_income, final_grade_pct)) + geom_point(alpha = .2) + geom_smooth(method = "lm") + labs(title = "Scatterplot of Annual Income to Final Grade Percentage", y = "Final Grade Percentage", x = "Log Annual Income")
+ggplot(df_subset, aes(log_income, final_grade_pct)) + geom_point(alpha = .08) + geom_smooth(method = "lm", formula = y ~ x) + labs(title = "Scatterplot of Annual Income to Final Grade Percentage", y = "Final Grade Percentage", x = "Log Annual Income")
 
 ```
+
+# Modeling
+### Model and Interpretation of Question 1
+```{r linear model question 1}
+base <- lm(final_grade_pct ~ log_income, data = df_subset)
+model1 <- lm(final_grade_pct ~ log_income + school_type + residence_type + parent_edu_num, data = df_subset)
+
+get_regression_table(base)
+get_regression_table(model1)
+```
+Hypothesis:
+  H_0: β_log_income = 0      H_1: β_log_income != 0 
+  
+Test results:
+  Test stat: 23.55
+  P-value: < .0001
+  
+Decision:
+  Reject H_0. There is strong evidence that family income is associated with final grade percentage after controlling other variables.
+  
+Estimate Regression Equation:
+y_hat = 22.820 + 2.865log(income) + .029I(GovernmentAided) + .141I(Private) + .641I(Semi-Urban) + 1.185I(Urban) + 1.607(parent_edu)
+
+Interpretations:
+  Looking at our base model, the log income coefficent is 4.106, but drops to 2.865 once the factors of school type, residence type, and parental education are added in.
+
+  In residence types, students in urban residence score on average 1.2 higher and students in semi-urban residence about 0.6 higher, holding other variables constant.
+
+  School type has the lowest coefficents compared to the other variables, showing little effects on final grade percentage. 
+
+  Parental education has on average a 1.6 point increase with every step-increase in the highest parental education level. 
+
+### Model and Interpretation of Question 2
+```{r linear model question 2}
+model2 <- update(model1, .~. + has_internet_access + has_computer_or_laptop + extra_tutoring, data = df_subset)
+
+get_regression_table(model2)
+
+```
+
+Hypothesis:
+  H_0: β_internet = β_computer = β_tutoring = 0
+  H_1: one of these coefficents != 0
+
+Test Results:
+  T-stat: 9.420       P-value: <.0001
+  T-stat: 6.952       P-value: <.0001
+  T-stat: 6.476       P-value: <.0001
+
+Decision:
+  Reject the H_0. All the resouce coefficents have effects on final grade, controlling all other variables.
+
+Estimated regression equation:
+y_hat = 22.820 + 2.865log(income) + .029I(GovernmentAided) + .141I(Private) + .641I(Semi-Urban) + 1.185I(Urban) + 1.607(parent_edu) + 2.016(internet) + 1.513(computer) + 1.601(tutoring)
+
+Interpretation:
+  After adding three more factors, income still holds the most association with final grade percentage.
+  
+  Students with internet access average a 2.016 point increase than students without.
+  
+  Students with access to a computer or laptop on average have a 1.513 point increase.
+  
+  Students with extra tutoring on average have a 1.601 point increase. 
+
+### Model and Interpretation of Question 3
+```{r model 3}
+model3 <- lm(final_grade_pct ~ log_income * school_type, data = df_subset)
+
+get_regression_table(model3)
+
+```
+```{r model 3 plot}
+ggplot(df_subset, aes(log_income, final_grade_pct, color = school_type)) + geom_point(alpha = 0.1) + geom_smooth(method = "lm", se = FALSE) + labs(title = "Income vs. Final Grade by School Type", x = "Log annual income", y = "Final grade percentage")
+
+```
+
+Hypothesis:
+  H_0: β_(logincome * gov aided)= β_(logincome * private) = 0
+  H_1: on of the ineraction term coefficents is not 0
+
+Test Results:
+  T-stat = -0.88        P-value: 0.379
+  T-stat = 0.337        P-value: 0.161
+
+Decision:
+  We fail to reject the null hypothesis since both p values are above 0.05. There is no sufficent evidence that the association between income and final grade differ by school type.
+
+Estimated regression equation:
+  y_hat gov: 14.942 + 4.045log(income)
+  y_hat gov-aided: (14.942 + 3.308) + (4.045 - 0.248)log(income)
+  y_hat private: (14.942 - 4.195) + (4.045 + 0.337)log(income)
+
+Interpretation:
+  The slopes are similar across the three different school types. Any small difference between slopes are likely from random variation.
+
+
 
 
