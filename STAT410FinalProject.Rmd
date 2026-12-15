@@ -19,7 +19,7 @@ Success in education is often reduced to a student’s intelligence, ability to 
 
 - Do internet access, computer or laptop access, and extra tutoring have significant associations with final grade percentage after controlling for income, school type, and residence type? 
 
-- Does the association between family income and final grade percentage differ between private and public schools?
+- Does the association between family income and final grade percentage differ by school types?
 
 # Exploratory Data Analysis
 ### 1.1 Data Description
@@ -44,12 +44,10 @@ glimpse(df)
 The data contains 12025 observations and 29 variables. Gender, school type, and residence type are categorical variables. Family income, family, size, and class grade are numerical variables.
 
 ### 1.3 Check summary statistics and missing values
-```{r 1.3}
-df |> count(student_id) |> filter(n > 1)
-df <- df |> distinct()
+```{r 1.3 kaggle dataset 2}
 skim(df)
 ```
-Some variables have missing values. However, some of these missing values are for variables that we will not using for our analysis. So, we will make a new dataframe with the variables we will be using.
+Some variables have missing values. However, some of these missing values are for variables that we will not using for our analysis. So, we will make a new dataframe with the variables we will be using. Additionally, we will make a new variable for parent education, which picks the highest education level bewteen the mother and father.
 
 ```{r new dataframe}
 df_subset <- df |> select(school_type, residence_type, annual_family_income_inr, has_internet_access, has_computer_or_laptop, extra_tutoring, final_grade_pct, father_education_level, mother_education_level)
@@ -93,6 +91,11 @@ ggplot(df_subset, aes(log_income, final_grade_pct)) + geom_point(alpha = .08) + 
 
 # Modeling
 ### Model and Interpretation of Question 1
+
+Our first question: Is annual family income associated with final grade percentage after controlling for school type, residence type, and parental education?
+
+We can test this with hypothesis testing. Our null hypothesis is the income coefficient is 0, and the alternative hypothesis is the income coefficient is not 0. We will created a linear regression model.
+
 ```{r linear model question 1}
 base <- lm(final_grade_pct ~ log_income, data = df_subset)
 model1 <- lm(final_grade_pct ~ log_income + school_type + residence_type + parent_edu_num, data = df_subset)
@@ -100,6 +103,7 @@ model1 <- lm(final_grade_pct ~ log_income + school_type + residence_type + paren
 get_regression_table(base)
 get_regression_table(model1)
 ```
+
 Hypothesis:
   H_0: β_log_income = 0      H_1: β_log_income != 0 
   
@@ -111,28 +115,48 @@ Decision:
   Reject H_0. There is strong evidence that family income is associated with final grade percentage after controlling other variables.
   
 Estimate Regression Equation:
-y_hat = 22.820 + 2.865log(income) + .029I(GovernmentAided) + .141I(Private) + .641I(Semi-Urban) + 1.185I(Urban) + 1.607(parent_edu)
+y_hat = 22.820 + 2.865log(income) + .063I(GovernmentAided) + .141I(Private) + .653I(Semi-Urban) + 1.185I(Urban) + 1.607(parent_edu)
 
 Interpretations:
-  Looking at our base model, the log income coefficent is 4.106, but drops to 2.865 once the factors of school type, residence type, and parental education are added in.
+  Looking at our base model, the log income coefficient is 4.106, but drops to 2.865 once the factors of school type, residence type, and parental education are added in.
 
   In residence types, students in urban residence score on average 1.2 higher and students in semi-urban residence about 0.6 higher, holding other variables constant.
 
-  School type has the lowest coefficents compared to the other variables, showing little effects on final grade percentage. 
+  School type has the lowest coefficients compared to the other variables, showing little effects on final grade percentage. 
 
   Parental education has on average a 1.6 point increase with every step-increase in the highest parental education level. 
 
 ### Model and Interpretation of Question 2
+Our second question: Do internet access, computer or laptop access, and extra tutoring have significant associations with final grade percentage after controlling for income, school type, and residence type?
+
+We have a new null hypothesis that the coefficients for internet, technology, and tutoring are all 0. The alternative hypothesis is that one of those coefficients are not 0. We will add to our existing linear model from question 1 to add these new parameters. 
+
 ```{r linear model question 2}
 model2 <- update(model1, .~. + has_internet_access + has_computer_or_laptop + extra_tutoring, data = df_subset)
 
 get_regression_table(model2)
+```
+
+```{r model 2 visual}
+df_subset |>
+  select(final_grade_pct, has_internet_access, has_computer_or_laptop, extra_tutoring) |>
+  pivot_longer(-final_grade_pct, names_to = "resource", values_to = "has_it") |>
+  mutate(has_it = factor(has_it, labels = c("No", "Yes")),
+         resource = recode(resource,
+                           has_internet_access = "Internet access",
+                           has_computer_or_laptop = "Computer or laptop",
+                           extra_tutoring = "Extra tutoring")) |>
+  ggplot(aes(has_it, final_grade_pct)) +
+  geom_boxplot() +
+  facet_wrap(~ resource) +
+  labs(x = NULL, y = "Final grade (%)", title = "Final Grade by Resource Access") +
+  theme_minimal(base_size = 16)
 
 ```
 
 Hypothesis:
   H_0: β_internet = β_computer = β_tutoring = 0
-  H_1: one of these coefficents != 0
+  H_1: one of these coefficients != 0
 
 Test Results:
   T-stat: 9.420       P-value: <.0001
@@ -140,10 +164,10 @@ Test Results:
   T-stat: 6.476       P-value: <.0001
 
 Decision:
-  Reject the H_0. All the resouce coefficents have effects on final grade, controlling all other variables.
+  Reject the H_0. All the resource coefficients have effects on final grade, controlling all other variables.
 
 Estimated regression equation:
-y_hat = 22.820 + 2.865log(income) + .029I(GovernmentAided) + .141I(Private) + .641I(Semi-Urban) + 1.185I(Urban) + 1.607(parent_edu) + 2.016(internet) + 1.513(computer) + 1.601(tutoring)
+y_hat = 28.1 + 2.33log(income) + .029I(GovernmentAided) + .141I(Private) + .641I(Semi-Urban) + 1.185I(Urban) + 1.607(parent_edu) + 2.016(internet) + 1.513(computer) + 1.601(tutoring)
 
 Interpretation:
   After adding three more factors, income still holds the most association with final grade percentage.
@@ -155,6 +179,10 @@ Interpretation:
   Students with extra tutoring on average have a 1.601 point increase. 
 
 ### Model and Interpretation of Question 3
+Our final question:  Does the association between family income and final grade percentage differ by school types?
+
+We added an interaction between log income and school type to the model. We also bootstapped the model with 1000 resamples to eheck the interactions confidnce intervals.
+
 ```{r model 3}
 model3 <- lm(final_grade_pct ~ log_income * school_type, data = df_subset)
 
@@ -163,16 +191,33 @@ get_regression_table(model3)
 ```
 ```{r model 3 plot}
 ggplot(df_subset, aes(log_income, final_grade_pct, color = school_type)) + geom_point(alpha = 0.1) + geom_smooth(method = "lm", se = FALSE) + labs(title = "Income vs. Final Grade by School Type", x = "Log annual income", y = "Final grade percentage")
+```
+```{r question 3 bootstrap distribution}
+set.seed(0)
+
+boot_fits <- df_subset |> specify(final_grade_pct ~ log_income * school_type) |> generate(reps = 1000, type = "bootstrap") |> fit()
+
+boot_int <- boot_fits |> filter(str_detect(term, ":")) |> mutate(term = str_remove(term, "log_income:school_type"))
+
+boot_ci <- boot_int |> group_by(term) |> summarize(lower = quantile(estimate, 0.025), upper = quantile(estimate, 0.975))
+
+boot_ci
+
+ggplot(boot_int, aes(estimate)) +
+  geom_histogram(bins = 40, fill = "steelblue", color = "white") +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  geom_vline(data = boot_ci, aes(xintercept = lower), color = "red", linetype = "dashed") +
+  geom_vline(data = boot_ci, aes(xintercept = upper), color = "red", linetype = "dashed") +
+  facet_wrap(~ term, ncol = 1) +
+  labs(title = "Bootstrap Distributions of the Interaction Coefficients",
+       subtitle = "Dashed red lines: 95% percentile bootstrap CI; black line: 0",
+       x = "Interaction coefficient", y = "Frequency")
 
 ```
 
 Hypothesis:
   H_0: β_(logincome * gov aided)= β_(logincome * private) = 0
-  H_1: on of the ineraction term coefficents is not 0
-
-Test Results:
-  T-stat = -0.88        P-value: 0.379
-  T-stat = 0.337        P-value: 0.161
+  H_1: on of the ineraction term coefficients is not 0
 
 Decision:
   We fail to reject the null hypothesis since both p values are above 0.05. There is no sufficent evidence that the association between income and final grade differ by school type.
@@ -185,6 +230,17 @@ Estimated regression equation:
 Interpretation:
   The slopes are similar across the three different school types. Any small difference between slopes are likely from random variation.
 
+# Main Findings
+Based on our findings, final grades in this dataset were associated with family background and access to resources, but did not show any association with school type.
 
+From our first model, we would that family income was significantly associated with final grade percentage. Parental education also strongly associated with grade.
 
+From our second model, we found that internet access, technology access, and extra tutoring all had positive associations with final grade. The confidence intervals of the three resources overlap, so we can't say that one resource matters more than another.
+
+From our third model, we conclude that school type had no association with final grade. Both interaction coefficients had p-values of over 0.05, and the regression and bootstrap confidence intervals contained 0. 
+
+# Limitations
+The main limitation we have is that this dataset is synthetic. Since the dataset was generated by a program using patterns from public research, any relationships and association within this dataset were likely designed to reach our conclusion. 
+
+Another limitation was missing data. We took the step to combine mother and father education into parental education since those two variables is where the majority of missing values were. 
 
